@@ -54,7 +54,7 @@ private fun FlameMcApp() {
     var page by remember { mutableStateOf("Create") }
     var prompt by remember { mutableStateOf("") }
     var mode by remember { mutableStateOf("Text to video") }
-    var duration by remember { mutableStateOf("8 sec") }
+    var duration by remember { mutableStateOf("30 sec") }
     var ratio by remember { mutableStateOf("16:9") }
     var camera by remember { mutableStateOf("Slow dolly") }
     var style by remember { mutableStateOf("Cinematic") }
@@ -153,7 +153,12 @@ private fun FlameMcApp() {
                             Text("Generation", color = Muted, fontSize = 12.sp)
                             ChoiceRow(listOf("Text to video", "Image to video", "Audio to video"), mode) { mode = it }
                             Text("Duration", color = Muted, fontSize = 12.sp)
-                            ChoiceRow(listOf("6 sec", "8 sec", "10 sec"), duration) { duration = it }
+                            ChoiceRow(listOf("6 sec", "8 sec", "10 sec", "15 sec", "30 sec", "1 min", "2 min", "3 min"), duration) { duration = it }
+                            val requestedSeconds = durationSeconds(duration)
+                            Text("Estimated phone storage: about " + formatBytes((requestedSeconds * 1024L * 1024L).toLong()) + ". Actual size depends on quality and compression.", color = Muted, fontSize = 11.sp)
+                            if (requestedSeconds > 10) {
+                                Text("Long videos up to 3 minutes are planned as multiple connected scenes. The current generation engine only accepts clips up to 10 seconds, so longer generation is not active yet.", color = Color(0xFFFFC36B), fontSize = 11.sp)
+                            }
                             Text("Aspect ratio", color = Muted, fontSize = 12.sp)
                             ChoiceRow(listOf("16:9", "9:16"), ratio) { ratio = it }
                             Text("Visual style", color = Muted, fontSize = 12.sp)
@@ -168,6 +173,8 @@ private fun FlameMcApp() {
                                         notice = "Write a prompt first."
                                     } else if (mode != "Text to video") {
                                         notice = "This connected version currently supports Text to video only."
+                                    } else if (durationSeconds(duration) > 10) {
+                                        notice = "The current engine only supports clips up to 10 seconds. Long-video scene stitching still needs to be built."
                                     } else if (backendUrl.isBlank() || backendToken.isBlank()) {
                                         notice = "Open More → Connection and enter your deployed backend URL and server token."
                                     } else {
@@ -181,7 +188,7 @@ private fun FlameMcApp() {
                                                     JSONObject()
                                                         .put("prompt", prompt.trim() + ". Visual style: " + style + ". Camera movement: " + camera + ".")
                                                         .put("mode", "text-to-video")
-                                                        .put("durationSeconds", duration.removeSuffix(" sec").toInt())
+                                                        .put("durationSeconds", durationSeconds(duration))
                                                         .put("aspectRatio", ratio)
                                                 )
                                                 val jobId = submitted.getString("id")
@@ -395,6 +402,13 @@ private fun downloadVideo(context: Context, videoUrl: String) {
         .setDestinationInExternalFilesDir(context, android.os.Environment.DIRECTORY_MOVIES, "FlameMC/$fileName")
     val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
     manager.enqueue(request)
+}
+
+private fun durationSeconds(label: String): Int = when (label) {
+    "1 min" -> 60
+    "2 min" -> 120
+    "3 min" -> 180
+    else -> label.removeSuffix(" sec").toIntOrNull() ?: 8
 }
 
 private fun savedVideos(context: Context): List<File> {
