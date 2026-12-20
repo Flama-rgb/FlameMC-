@@ -2,7 +2,7 @@ import http from "node:http";
 
 const port = Number(process.env.PORT || 8787);
 const provider = (process.env.VIDEO_PROVIDER || "none").toLowerCase();
-const model = process.env.VIDEO_MODEL || "fal-ai/ltx-2.3/text-to-video";
+const model = process.env.VIDEO_MODEL || "";
 const jobs = new Map();
 
 function send(res, status, body) {
