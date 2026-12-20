@@ -1,4 +1,5 @@
 import http from "node:http";
+import { startLongVideo, getLongVideoJob, streamLongVideo } from "./long-video.js";
 
 const port = Number(process.env.PORT || 8787);
 const provider = (process.env.VIDEO_PROVIDER || "none").toLowerCase();
@@ -81,6 +82,48 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (url.pathname.startsWith("/api/") && !authorized(req)) {
+    return send(res, 401, { error: "Unauthorized. Configure the app token on the backend and send it from an authenticated app session." });
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/films") {
+    let body;
+    try { body = await readBody(req); }
+    catch (error) { return send(res, 400, { error: error.message }); }
+    const duration = Number(body.durationSeconds);
+    if (typeof body.prompt !== "string" || !body.prompt.trim() || body.prompt.length > 4000) {
+      return send(res, 400, { error: "A prompt of 1–4000 characters is required." });
+    }
+    if (!Number.isInteger(duration) || ![15, 30, 60, 120, 180].includes(duration)) {
+      return send(res, 400, { error: "Choose 15 seconds, 30 seconds, 1 minute, 2 minutes or 3 minutes." });
+    }
+    if (!["16:9", "9:16"].includes(body.aspectRatio || "16:9")) {
+      return send(res, 400, { error: "Aspect ratio must be 16:9 or 9:16." });
+    }
+    if (!configured()) {
+      return send(res, 503, { error: "The video provider is not configured on the backend.", code: "PROVIDER_NOT_CONFIGURED" });
+    }
+    try {
+      const job = startLongVideo({ prompt: body.prompt.trim(), durationSeconds: duration, aspectRatio: body.aspectRatio || "16:9" });
+      return send(res, 202, job);
+    } catch (error) {
+      return send(res, 400, { error: error.message });
+    }
+  }
+
+  const filmMatch = url.pathname.match(/^\\/api\\/films\\/([A-Za-z0-9-]+)(?:\\/video)?$/);
+  if (req.method === "GET" && filmMatch) {
+    const isVideo = url.pathname.endsWith("/video");
+    const id = filmMatch[1];
+    if (isVideo) {
+      const streamed = await streamLongVideo(id, res);
+      if (!streamed) return send(res, 404, { error: "Finished film not found yet." });
+      return;
+    }
+    const job = getLongVideoJob(id);
+    return job ? send(res, 200, job) : send(res, 404, { error: "Film job not found on this server instance." });
+  }
+
+
     return send(res, 401, { error: "Unauthorized. Configure the app token on the backend and send it from an authenticated app session." });
   }
 
