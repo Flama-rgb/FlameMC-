@@ -1,76 +1,169 @@
 import http from "node:http";
 
 const port = Number(process.env.PORT || 8787);
-const json = (res, status, body) => {
-  res.writeHead(status, {
+const provider = (process.env.VIDEO_PROVIDER || "none").toLowerCase();
+const model = process.env.VIDEO_MODEL || "fal-ai/ltx-video-13b-distilled";
+const jobs = new Map();
+
+function send(res, status, body) {
+  const headers = {
     "content-type": "application/json; charset=utf-8",
-    "access-control-allow-origin": process.env.CORS_ORIGIN || "*",
+    "cache-control": "no-store",
     "access-control-allow-methods": "GET,POST,OPTIONS",
     "access-control-allow-headers": "content-type,authorization"
-  });
+  };
+  if (process.env.CORS_ORIGIN) headers["access-control-allow-origin"] = process.env.CORS_ORIGIN;
+  res.writeHead(status, headers);
   res.end(JSON.stringify(body));
-};
+}
 
-const readBody = (req) => new Promise((resolve, reject) => {
-  let raw = "";
-  req.on("data", chunk => {
-    raw += chunk;
-    if (raw.length > 1_000_000) {
-      reject(new Error("Request body too large"));
-      req.destroy();
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let raw = "";
+    req.on("data", chunk => {
+      raw += chunk;
+      if (raw.length > 32_000) {
+        reject(new Error("Request body too large"));
+        req.destroy();
+      }
+    });
+    req.on("end", () => {
+      try { resolve(raw ? JSON.parse(raw) : {}); }
+      catch { reject(new Error("Invalid JSON")); }
+    });
+    req.on("error", reject);
+  });
+}
+
+function authorized(req) {
+  const token = process.env.FLAMEMC_APP_TOKEN;
+  if (!token) return false;
+  const header = req.headers.authorization || "";
+  return header === `Bearer ${token}`;
+}
+
+function configured() {
+  return provider === "fal" && Boolean(process.env.VIDEO_PROVIDER_API_KEY) &&
+    Boolean(process.env.FLAMEMC_APP_TOKEN);
+}
+
+async function falRequest(url, options = {}) {
+  const response = await fetch(url, {
+    ...options,
+    headers: {
+      authorization: `Key ${process.env.VIDEO_PROVIDER_API_KEY}`,
+      ...(options.headers || {})
     }
   });
-  req.on("end", () => {
-    try { resolve(raw ? JSON.parse(raw) : {}); }
-    catch { reject(new Error("Invalid JSON")); }
-  });
-  req.on("error", reject);
-});
+  const text = await response.text();
+  let data;
+  try { data = text ? JSON.parse(text) : {}; }
+  catch { data = { message: "Provider returned an unreadable response." }; }
+  if (!response.ok) {
+    const error = new Error(data.detail || data.message || `Provider error (${response.status})`);
+    error.status = response.status;
+    throw error;
+  }
+  return data;
+}
 
 const server = http.createServer(async (req, res) => {
-  if (req.method === "OPTIONS") return json(res, 204, {});
-  const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+  if (req.method === "OPTIONS") return send(res, 204, {});
+  const url = new URL(req.url || "/", "http://localhost");
 
   if (req.method === "GET" && url.pathname === "/health") {
-    return json(res, 200, {
+    return send(res, 200, {
       app: "FlameMC API",
       status: "ok",
-      generationConfigured: Boolean(
-        process.env.VIDEO_PROVIDER_API_KEY && process.env.VIDEO_MODEL &&
-        process.env.VIDEO_PROVIDER !== "none"
-      )
+      provider: provider === "fal" ? "fal" : "not-configured",
+      generationConfigured: configured()
     });
+  }
+
+  if (url.pathname.startsWith("/api/") && !authorized(req)) {
+    return send(res, 401, { error: "Unauthorized. Configure the app token on the backend and send it from an authenticated app session." });
   }
 
   if (req.method === "POST" && url.pathname === "/api/generations") {
     let body;
     try { body = await readBody(req); }
-    catch (error) { return json(res, 400, { error: error.message }); }
+    catch (error) { return send(res, 400, { error: error.message }); }
 
-    if (!body.prompt || typeof body.prompt !== "string" || body.prompt.length > 4000) {
-      return json(res, 400, { error: "A prompt of 1–4000 characters is required." });
+    if (typeof body.prompt !== "string" || !body.prompt.trim() || body.prompt.length > 4000) {
+      return send(res, 400, { error: "A prompt of 1–4000 characters is required." });
     }
-
-    const configured = process.env.VIDEO_PROVIDER_API_KEY &&
-      process.env.VIDEO_MODEL && process.env.VIDEO_PROVIDER !== "none";
-
-    if (!configured) {
-      return json(res, 503, {
-        error: "Video generation is not connected yet.",
-        code: "PROVIDER_NOT_CONFIGURED",
-        nextStep: "A project owner must configure a supported provider and model on the backend host."
+    if (body.mode && body.mode !== "text-to-video") {
+      return send(res, 400, { error: "This first provider integration currently supports text-to-video only." });
+    }
+    const duration = Number(body.durationSeconds || 5);
+    if (![5, 10, 20, 30, 60].includes(duration)) {
+      return send(res, 400, { error: "Choose a supported duration: 5, 10, 20, 30, or 60 seconds." });
+    }
+    const aspectRatio = body.aspectRatio || "16:9";
+    if (!["16:9", "9:16", "1:1"].includes(aspectRatio)) {
+      return send(res, 400, { error: "Aspect ratio must be 16:9, 9:16, or 1:1." });
+    }
+    if (!configured()) {
+      return send(res, 503, {
+        error: "The video provider is not configured on the backend.",
+        code: "PROVIDER_NOT_CONFIGURED"
       });
     }
 
-    // Provider-specific job submission is intentionally not guessed.
-    // Add a provider adapter here once the provider/model is selected and approved.
-    return json(res, 501, {
-      error: "The selected provider adapter has not been implemented.",
-      code: "PROVIDER_ADAPTER_MISSING"
-    });
+    try {
+      const submitted = await falRequest(`https://queue.fal.run/${model}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          prompt: body.prompt.trim(),
+          aspect_ratio: aspectRatio,
+          num_frames: Math.min(1441, duration * 24),
+          resolution: "720p",
+          enable_safety_checker: true
+        })
+      });
+      if (!submitted.request_id || !submitted.status_url || !submitted.response_url) {
+        return send(res, 502, { error: "The provider response did not include the expected queue details." });
+      }
+      jobs.set(submitted.request_id, {
+        statusUrl: submitted.status_url,
+        responseUrl: submitted.response_url,
+        createdAt: new Date().toISOString()
+      });
+      return send(res, 202, {
+        id: submitted.request_id,
+        status: "queued",
+        message: "Video generation was submitted."
+      });
+    } catch (error) {
+      return send(res, 502, { error: "Could not submit the video job.", detail: error.message });
+    }
   }
 
-  return json(res, 404, { error: "Not found" });
+  const jobMatch = url.pathname.match(/^\/api\/generations\/([A-Za-z0-9-]+)$/);
+  if (req.method === "GET" && jobMatch) {
+    if (!configured()) return send(res, 503, { error: "The video provider is not configured." });
+    const job = jobs.get(jobMatch[1]);
+    if (!job) return send(res, 404, { error: "Job not found on this server instance." });
+    try {
+      const status = await falRequest(job.statusUrl);
+      const state = String(status.status || "IN_PROGRESS").toLowerCase();
+      if (state === "completed") {
+        const result = await falRequest(job.responseUrl);
+        const videoUrl = result.video?.url;
+        if (!videoUrl) return send(res, 502, { error: "The provider completed the job but returned no video URL." });
+        return send(res, 200, { id: jobMatch[1], status: "completed", videoUrl });
+      }
+      if (state === "failed") {
+        return send(res, 200, { id: jobMatch[1], status: "failed", error: "The provider could not generate this video." });
+      }
+      return send(res, 200, { id: jobMatch[1], status: state });
+    } catch (error) {
+      return send(res, 502, { error: "Could not check the generation status.", detail: error.message });
+    }
+  }
+
+  return send(res, 404, { error: "Not found" });
 });
 
 server.listen(port, "0.0.0.0", () => {
