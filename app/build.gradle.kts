@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.flamemc.app"
-    compileSdk = 37
+    compileSdk = 35
     defaultConfig {
         applicationId = "com.flamemc.app"
         minSdk = 26
