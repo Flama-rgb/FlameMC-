@@ -1,10 +1,8 @@
-# FlameMC backend foundation
+# FlameMC backend
 
-This is a small server-side API foundation for FlameMC. It deliberately does not pretend to generate videos until a provider and model have been selected and integrated.
+Node.js 20+ API for submitting and checking AI video-generation jobs.
 
 ## Run locally
-
-Requires Node.js 20 or newer.
 
 ```sh
 cd backend
@@ -12,32 +10,37 @@ cp .env.example .env
 npm start
 ```
 
-Health check: `GET /health`
+Set real secrets only in your local ignored `.env` file or your backend host's secret manager:
+- `VIDEO_PROVIDER=fal`
+- `VIDEO_MODEL=fal-ai/ltx-video-13b-distilled`
+- `VIDEO_PROVIDER_API_KEY`: provider key
+- `FLAMEMC_APP_TOKEN`: long random app-to-backend bearer token
+- `CORS_ORIGIN`: exact trusted web origin, if a web client is used
 
-Generation contract: `POST /api/generations`
+Never commit real secrets or place them in the Android APK. Do not expose a paid generation endpoint publicly without user authentication, quotas, abuse protection, and spending limits.
+
+## API
+
+- `GET /health` — service and configuration status.
+- `POST /api/generations` — submit a text-to-video job. Requires `Authorization: Bearer <FLAMEMC_APP_TOKEN>`.
+- `GET /api/generations/:id` — check job status and retrieve the result URL. Requires the same authorization.
+
+Example request body:
 
 ```json
 {
   "prompt": "A cinematic view of a futuristic city at sunset",
   "mode": "text-to-video",
-  "durationSeconds": 8,
+  "durationSeconds": 5,
   "aspectRatio": "16:9"
 }
 ```
 
-Until a provider adapter is installed and configured, generation returns a clear `503 PROVIDER_NOT_CONFIGURED` or `501 PROVIDER_ADAPTER_MISSING` response. No fake video is returned.
+The first adapter uses fal's LTX Video 13B Distilled text-to-video endpoint at 720p. It supports 5, 10, 20, 30, or 60 seconds and 16:9, 9:16, or 1:1. Image-to-video and audio-to-video are not implemented yet.
 
-## Secrets and deployment
+## Important limitations
 
-- Set `VIDEO_PROVIDER_API_KEY` only in the backend host's secret/environment settings.
-- Set `VIDEO_PROVIDER` and `VIDEO_MODEL` after selecting a provider and model.
-- Never put provider keys in Kotlin, the APK, `.env.example`, GitHub commits, or chat.
-- Restrict `CORS_ORIGIN` to the deployed app/web origin when applicable.
-- Add authentication, per-user quotas, and spending limits before making a paid generation endpoint publicly accessible.
-- A parent or guardian should own and manage any paid provider account and billing.
-
-## Current API status
-
-- `GET /health`: implemented.
-- `POST /api/generations`: validates requests and reports setup status.
-- Provider submission, job polling, file storage, and signed download URLs: not yet implemented; they depend on the chosen provider and hosting/storage setup.
+- Queue metadata is held in memory. Jobs may no longer be queryable after a server restart; use persistent storage before production.
+- The returned video URL is the provider's URL; durable FlameMC storage and signed download links are not implemented yet.
+- The app still needs a deployed backend URL and authenticated client integration.
+- Provider requests can incur charges. Review current model pricing and set spending limits before enabling generation.
