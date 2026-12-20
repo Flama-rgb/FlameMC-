@@ -21,8 +21,13 @@ cp .env.example .env
 npm start
 ```
 
+## OpenAI script assistant
+
+The backend also has an optional OpenAI Responses API integration for the Script page. It creates scripts and scene-by-scene storyboards; it is **not** a video-generation engine and does not connect to the current ChatGPT conversation. Setup and limitations are documented in [OPENAI_SETUP.md](./OPENAI_SETUP.md). API usage may cost money and must be configured by an adult. The Android app never stores the OpenAI API key.
+
 ## API
 
+- `POST /api/script` — create a script/storyboard using the optional OpenAI API integration (requires `OPENAI_API_KEY`).
 - `GET /health` — service and configuration status.
 - `POST /api/generations` — submit a single 6, 8 or 10 second clip.
 - `GET /api/generations/:id` — check a single-clip job.
