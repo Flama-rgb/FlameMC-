@@ -18,6 +18,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -69,7 +71,34 @@ private fun FlameMcApp() {
     var generatedVideoUrl by remember { mutableStateOf("") }
     var isGenerating by remember { mutableStateOf(false) }
     var openAiEnabled by remember { mutableStateOf(preferences.getBoolean("openai_enabled", false)) }
+    var localModelPath by remember { mutableStateOf(preferences.getString("local_model_path", "") ?: "") }
+    var localVaePath by remember { mutableStateOf(preferences.getString("local_vae_path", "") ?: "") }
+    var localT5Path by remember { mutableStateOf(preferences.getString("local_t5_path", "") ?: "") }
+    var localEngineReady by remember { mutableStateOf(false) }
+    var localEngineBusy by remember { mutableStateOf(false) }
+    var localEngineNotice by remember { mutableStateOf("Choose the three model files to set up offline video generation.") }
+    var modelPickerTarget by remember { mutableStateOf("model") }
+    var generatedLocalFile by remember { mutableStateOf<File?>(null) }
     val scope = rememberCoroutineScope()
+    val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                localEngineNotice = "Copying model file into FlameMC storage..."
+                runCatching { withContext(Dispatchers.IO) { copyModelFile(context, uri, modelPickerTarget) } }
+                    .onSuccess { file ->
+                        when (modelPickerTarget) {
+                            "model" -> { localModelPath = file.absolutePath; preferences.edit().putString("local_model_path", localModelPath).apply() }
+                            "vae" -> { localVaePath = file.absolutePath; preferences.edit().putString("local_vae_path", localVaePath).apply() }
+                            else -> { localT5Path = file.absolutePath; preferences.edit().putString("local_t5_path", localT5Path).apply() }
+                        }
+                        localEngineReady = false
+                        localEngineNotice = "File added: " + file.name
+                    }
+                    .onFailure { localEngineNotice = "Could not copy model file: " + (it.message ?: "unknown error") }
+            }
+        }
+    }
+
     var libraryVideos by remember { mutableStateOf(emptyList<File>()) }
     LaunchedEffect(page) {
         if (page == "Video Library") {
@@ -97,7 +126,7 @@ private fun FlameMcApp() {
                 when (page) {
                     "More" -> {
                         PageHeading("More tools", "Extra tools for your video projects.")
-                        listOf("Video Library", "Script", "Elements", "Audio", "Retake", "Export", "Connection").forEach { tool ->
+                        listOf("Video Library", "Script", "Elements", "Audio", "Retake", "Export", "Connection", "Local Engine").forEach { tool ->
                             Row(Modifier.fillMaxWidth().background(Surface, RoundedCornerShape(14.dp)).clickable { page = tool }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(tool, color = MainText, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                                 Text("Open  ›", color = Accent, fontSize = 12.sp)
@@ -124,6 +153,41 @@ private fun FlameMcApp() {
                             }
                         }
                         Text("Videos are stored in FlameMC's app folder on your phone. Clearing app data or uninstalling FlameMC may remove them.", color = Muted, fontSize = 11.sp)
+                    }
+                    "Local Engine" -> {
+                        PageHeading("On-device video engine", "Generate short clips on this phone. No cloud API key is needed.")
+                        Panel {
+                            Text("Model files", color = MainText, fontWeight = FontWeight.SemiBold)
+                            Text("Main video model · " + if (localModelPath.isBlank()) "Not selected" else File(localModelPath).name, color = Muted, fontSize = 11.sp)
+                            OutlinedButton(onClick = { modelPickerTarget = "model"; modelPicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Choose main model file") }
+                            Text("VAE companion · " + if (localVaePath.isBlank()) "Not selected" else File(localVaePath).name, color = Muted, fontSize = 11.sp)
+                            OutlinedButton(onClick = { modelPickerTarget = "vae"; modelPicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Choose VAE file") }
+                            Text("T5 text encoder · " + if (localT5Path.isBlank()) "Not selected" else File(localT5Path).name, color = Muted, fontSize = 11.sp)
+                            OutlinedButton(onClick = { modelPickerTarget = "t5"; modelPicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Choose T5 file") }
+                            Button(
+                                enabled = !localEngineBusy && localModelPath.isNotBlank() && localVaePath.isNotBlank() && localT5Path.isNotBlank(),
+                                onClick = {
+                                    scope.launch {
+                                        localEngineBusy = true
+                                        localEngineReady = false
+                                        localEngineNotice = "Loading video model into memory. This can take a while..."
+                                        try {
+                                            val ready = withContext(Dispatchers.IO) { LocalVideoEngine.initialize(localModelPath, localVaePath, localT5Path) }
+                                            localEngineReady = ready
+                                            localEngineNotice = if (ready) "Local video engine ready. Try a short text-to-video generation." else "Model loaded, but it does not report video-generation support."
+                                        } catch (error: Exception) {
+                                            localEngineNotice = "Could not load model: " + (error.message ?: "model or device not supported")
+                                        } finally {
+                                            localEngineBusy = false
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.buttonColors(containerColor = Accent)
+                            ) { Text(if (localEngineBusy) "Loading engine..." else "Load local video engine") }
+                            Text(localEngineNotice, color = if (localEngineReady) Accent else Muted, fontSize = 12.sp)
+                        }
+                        Text("This local integration currently exports one short 16-frame clip (about 2 seconds at 8 fps). The model files are large, and 4 GB RAM may not be enough to load them reliably.", color = Color(0xFFFFC36B), fontSize = 12.sp)
                     }
                     "Connection" -> {
                         PageHeading("Connections", "Connect FlameMC to your backend and optional AI services.")
@@ -186,6 +250,25 @@ private fun FlameMcApp() {
                                         notice = "Write a prompt first."
                                     } else if (mode != "Text to video") {
                                         notice = "This connected version currently supports Text to video only."
+                                    } else if (localEngineReady) {
+                                        scope.launch {
+                                            isGenerating = true
+                                            generatedVideoUrl = ""
+                                            generatedLocalFile = null
+                                            notice = "Generating locally on your phone. Keep FlameMC open..."
+                                            try {
+                                                val output = File(context.getExternalFilesDir(android.os.Environment.DIRECTORY_MOVIES), "FlameMC/FlameMC-local-" + System.currentTimeMillis() + ".mp4")
+                                                val result = withContext(Dispatchers.IO) {
+                                                    LocalVideoEngine.generateMp4(prompt.trim() + ". Visual style: " + style + ". Camera movement: " + camera + ".", output)
+                                                }
+                                                generatedLocalFile = result
+                                                notice = "Local video created and saved on your phone."
+                                            } catch (error: Exception) {
+                                                notice = "Local generation failed: " + (error.message ?: "try a compatible model")
+                                            } finally {
+                                                isGenerating = false
+                                            }
+                                        }
                                     } else if (backendUrl.isBlank() || backendToken.isBlank()) {
                                         notice = "Open More → Connection and enter your deployed backend URL and server token."
                                     } else {
@@ -236,16 +319,22 @@ private fun FlameMcApp() {
                                 shape = RoundedCornerShape(13.dp)
                             ) { Text(if (isGenerating) "Generating..." else "✦  Generate video", fontWeight = FontWeight.SemiBold) }
                             if (notice.isNotBlank()) Text(notice, color = Muted, fontSize = 12.sp)
-                            if (generatedVideoUrl.isNotBlank()) {
+                            if (generatedVideoUrl.isNotBlank() || generatedLocalFile != null) {
                                 Button(onClick = {
-                                    if (generatedVideoUrl.contains("/api/films/")) {
+                                    if (generatedLocalFile != null) {
+                                        runCatching { openSavedVideo(context, generatedLocalFile!!) }
+                                            .onFailure { notice = "Could not open the saved video." }
+                                    } else if (generatedVideoUrl.contains("/api/films/")) {
                                         notice = "Tap Download MP4 to save your finished film, then play it from My Videos."
                                     } else {
                                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(generatedVideoUrl))) }
                                             .onFailure { notice = "Could not open the video link." }
                                     }
                                 }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Raised)) { Text("▶  Preview video") }
-                                Button(onClick = { downloadVideo(context, generatedVideoUrl, backendToken) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("↓  Download MP4") }
+                                Button(onClick = {
+                                    if (generatedLocalFile != null) notice = "Already saved in More → Video Library."
+                                    else downloadVideo(context, generatedVideoUrl, backendToken)
+                                }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text(if (generatedLocalFile != null) "✓  Saved on phone" else "↓  Download MP4") }
                             }
 
                         }
@@ -359,7 +448,7 @@ private fun FlameMcApp() {
             }
             NavigationBar(containerColor = Color(0xFF292929), contentColor = MainText) {
                 listOf("Create", "Projects", "Storyboard", "Timeline", "More").forEach { item ->
-                    NavigationBarItem(selected = page == item || (item == "More" && page in listOf("Video Library", "Script", "Elements", "Audio", "Retake", "Export", "Connection")),
+                    NavigationBarItem(selected = page == item || (item == "More" && page in listOf("Video Library", "Script", "Elements", "Audio", "Retake", "Export", "Connection", "Local Engine")),
                         onClick = { page = item }, icon = { Text(when(item) { "Create" -> "✦"; "Projects" -> "▦"; "Storyboard" -> "▤"; "Timeline" -> "▥"; else -> "•••" }) },
                         label = { Text(item, fontSize = 9.sp) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Accent, selectedTextColor = Accent, indicatorColor = Color(0xFF17483D), unselectedIconColor = Muted, unselectedTextColor = Muted))
                 }
