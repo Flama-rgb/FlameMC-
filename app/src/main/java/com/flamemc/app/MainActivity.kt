@@ -52,7 +52,7 @@ private fun FlameMcApp() {
     var page by remember { mutableStateOf("Create") }
     var prompt by remember { mutableStateOf("") }
     var mode by remember { mutableStateOf("Text to video") }
-    var duration by remember { mutableStateOf("10 sec") }
+    var duration by remember { mutableStateOf("8 sec") }
     var ratio by remember { mutableStateOf("16:9") }
     var camera by remember { mutableStateOf("Slow dolly") }
     var style by remember { mutableStateOf("Cinematic") }
@@ -122,9 +122,9 @@ private fun FlameMcApp() {
                             Text("Generation", color = Muted, fontSize = 12.sp)
                             ChoiceRow(listOf("Text to video", "Image to video", "Audio to video"), mode) { mode = it }
                             Text("Duration", color = Muted, fontSize = 12.sp)
-                            ChoiceRow(listOf("5 sec", "10 sec", "20 sec"), duration) { duration = it }
+                            ChoiceRow(listOf("6 sec", "8 sec", "10 sec"), duration) { duration = it }
                             Text("Aspect ratio", color = Muted, fontSize = 12.sp)
-                            ChoiceRow(listOf("16:9", "9:16", "1:1"), ratio) { ratio = it }
+                            ChoiceRow(listOf("16:9", "9:16"), ratio) { ratio = it }
                             Text("Visual style", color = Muted, fontSize = 12.sp)
                             ChoiceRow(listOf("Cinematic", "Anime", "Realistic", "Animation"), style) { style = it }
                             Text("Camera movement", color = Muted, fontSize = 12.sp)
