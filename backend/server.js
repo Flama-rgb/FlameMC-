@@ -43,6 +43,40 @@ function authorized(req) {
   return header === `Bearer ${token}`;
 }
 
+
+async function createAiScript(idea, durationSeconds) {
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) throw new Error("OpenAI is not connected yet. An adult must configure the OpenAI API key on the backend.");
+  const response = await fetch("https://api.openai.com/v1/responses", {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${apiKey}`,
+      "content-type": "application/json"
+    },
+    body: JSON.stringify({
+      model: process.env.OPENAI_MODEL || "gpt-6.3-astra",
+      store: false,
+      instructions: "You are the script and storyboard assistant inside FlameMC, a video creation app. Turn the user's idea into a practical video plan. Keep content age-appropriate. Return clear Markdown with: title, logline, visual style, then numbered scenes. For every scene include approximate duration, location, action, camera framing/movement, lighting, dialogue or narration if useful, and a concise text-to-video prompt. Make scene durations add up to the requested total duration. Do not claim a video has been generated.",
+      input: `Create a video script and scene-by-scene storyboard for this idea. Target total runtime: ${durationSeconds} seconds. Idea: ${idea}`
+    })
+  });
+  const raw = await response.text();
+  let data = {};
+  try { data = raw ? JSON.parse(raw) : {}; } catch {}
+  if (!response.ok) {
+    const message = data.error?.message || `OpenAI request failed (${response.status})`;
+    throw new Error(message);
+  }
+  const text = (data.output || [])
+    .filter(item => item.type === "message")
+    .flatMap(item => item.content || [])
+    .filter(item => item.type === "output_text")
+    .map(item => item.text || "")
+    .join("\\n");
+  if (!text.trim()) throw new Error("The AI assistant returned an empty script.");
+  return text;
+}
+
 function configured() {
   return provider === "fal" && Boolean(process.env.VIDEO_PROVIDER_API_KEY) &&
     Boolean(process.env.FLAMEMC_APP_TOKEN);
@@ -77,12 +111,31 @@ const server = http.createServer(async (req, res) => {
       app: "FlameMC API",
       status: "ok",
       provider: provider === "fal" ? "fal" : "not-configured",
-      generationConfigured: configured()
+      generationConfigured: configured(),\n      scriptAssistantConfigured: Boolean(process.env.OPENAI_API_KEY)
     });
   }
 
   if (url.pathname.startsWith("/api/") && !authorized(req)) {
     return send(res, 401, { error: "Unauthorized. Configure the app token on the backend and send it from an authenticated app session." });
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/script") {
+    let body;
+    try { body = await readBody(req); }
+    catch (error) { return send(res, 400, { error: error.message }); }
+    if (typeof body.idea !== "string" || !body.idea.trim() || body.idea.length > 4000) {
+      return send(res, 400, { error: "Enter a video idea between 1 and 4000 characters." });
+    }
+    const duration = Number(body.durationSeconds || 30);
+    if (!Number.isInteger(duration) || duration < 6 || duration > 180) {
+      return send(res, 400, { error: "Choose a duration between 6 and 180 seconds." });
+    }
+    try {
+      const generatedScript = await createAiScript(body.idea.trim(), duration);
+      return send(res, 200, { script: generatedScript });
+    } catch (error) {
+      return send(res, 502, { error: error.message || "Could not create the script." });
+    }
   }
 
   if (req.method === "POST" && url.pathname === "/api/films") {
