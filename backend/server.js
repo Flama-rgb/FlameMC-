@@ -124,9 +124,6 @@ const server = http.createServer(async (req, res) => {
   }
 
 
-    return send(res, 401, { error: "Unauthorized. Configure the app token on the backend and send it from an authenticated app session." });
-  }
-
   if (req.method === "POST" && url.pathname === "/api/generations") {
     let body;
     try { body = await readBody(req); }
