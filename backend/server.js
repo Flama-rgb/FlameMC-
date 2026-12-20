@@ -111,7 +111,8 @@ const server = http.createServer(async (req, res) => {
       app: "FlameMC API",
       status: "ok",
       provider: provider === "fal" ? "fal" : "not-configured",
-      generationConfigured: configured(),\n      scriptAssistantConfigured: Boolean(process.env.OPENAI_API_KEY)
+      generationConfigured: configured(),
+      scriptAssistantConfigured: Boolean(process.env.OPENAI_API_KEY)
     });
   }
 
