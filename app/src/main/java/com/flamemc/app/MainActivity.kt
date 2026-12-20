@@ -124,19 +124,19 @@ private fun FlameMcApp() {
                         Text("Videos are stored in FlameMC's app folder on your phone. Clearing app data or uninstalling FlameMC may remove them.", color = Muted, fontSize = 11.sp)
                     }
                     "Connection" -> {
-                        PageHeading("Video connection", "Connect FlameMC to your deployed generation server.")
+                        PageHeading("Connections", "Connect FlameMC to your backend and optional AI services.")
                         Panel {
                             Text("Backend URL", color = MainText, fontWeight = FontWeight.Medium)
                             OutlinedTextField(backendUrl, { backendUrl = it.trimEnd('/') }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("https://your-server.example.com") }, singleLine = true)
                             Text("Backend access token", color = MainText, fontWeight = FontWeight.Medium)
                             OutlinedTextField(backendToken, { backendToken = it }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("Server token") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
-                            Text("This is the FlameMC server token, not the provider API key. Never put the provider key in the app.", color = Muted, fontSize = 11.sp)
+                            Text("This is only the FlameMC server token. OpenAI and video-provider keys stay on the backend server, never in the app.", color = Muted, fontSize = 11.sp)
                             Button(onClick = {
                                 scope.launch {
                                     notice = "Checking server..."
                                     val result = runCatching { apiRequest(backendUrl, null, "GET", "/health") }
                                     notice = result.fold(
-                                        { if (it.optBoolean("generationConfigured")) "Server connected · provider configured" else "Server reachable · provider not configured" },
+                                        { "Server reachable · video: " + (if (it.optBoolean("generationConfigured")) "configured" else "not configured") + " · OpenAI scriptwriter: " + (if (it.optBoolean("scriptAssistantConfigured")) "connected" else "not configured") },
                                         { "Connection failed: " + (it.message ?: "Check the URL.") }
                                     )
                                 }
@@ -250,14 +250,43 @@ private fun FlameMcApp() {
                         ProjectTile(projectName, "Gen Space · Storyboard · Timeline")
                     }
                     "Script" -> {
-                        PageHeading("AI Scriptwriter", "Turn an idea into a scene-by-scene script.")
+                        PageHeading("AI Scriptwriter", "Turn an idea into a scene-by-scene script with OpenAI.")
                         Panel {
                             OutlinedTextField(script, { script = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp), label = { Text("Your story idea or script") }, placeholder = { Text("A young explorer discovers a hidden city...") }, minLines = 6)
-                            Button(onClick = { notice = if (script.isBlank()) "Add an idea first." else "Script breakdown is a planned AI feature. Connect the writing service to generate scenes." }, colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("Break into scenes") }
+                            Button(
+                                enabled = !isGenerating,
+                                onClick = {
+                                    if (script.isBlank()) {
+                                        notice = "Add a story idea first."
+                                    } else if (backendUrl.isBlank() || backendToken.isBlank()) {
+                                        notice = "Connect your FlameMC backend in More → Connection first."
+                                    } else {
+                                        scope.launch {
+                                            isGenerating = true
+                                            notice = "Writing your scenes with AI..."
+                                            try {
+                                                val result = apiRequest(
+                                                    backendUrl, backendToken, "POST", "/api/script",
+                                                    JSONObject()
+                                                        .put("idea", script.trim())
+                                                        .put("durationSeconds", durationSeconds(duration))
+                                                )
+                                                script = result.getString("script")
+                                                notice = "AI script and scene breakdown ready."
+                                            } catch (error: Exception) {
+                                                notice = error.message ?: "Could not create the script."
+                                            } finally {
+                                                isGenerating = false
+                                            }
+                                        }
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = Accent)
+                            ) { Text(if (isGenerating) "Writing..." else "✦  Break into scenes") }
                             if (notice.isNotBlank()) Text(notice, color = Muted, fontSize = 12.sp)
                         }
-                        FeatureTile("Scene breakdown", "Split a script into scenes and individual shots.")
-                        FeatureTile("Shot list", "Plan framing, action, location and dialogue.")
+                        FeatureTile("Scene breakdown", "OpenAI turns your idea into timed scenes and shots.")
+                        FeatureTile("Shot list", "Includes framing, camera movement, action and dialogue.")
                     }
                     "Storyboard" -> {
                         PageHeading("Storyboard", "Plan your film one shot at a time.")
