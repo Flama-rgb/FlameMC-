@@ -5,6 +5,8 @@ import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.core.content.FileProvider
+import java.io.File
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import kotlinx.coroutines.Dispatchers
@@ -66,6 +68,15 @@ private fun FlameMcApp() {
     var isGenerating by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var libraryVideos by remember { mutableStateOf(emptyList<File>()) }
+    LaunchedEffect(page) {
+        if (page == "Video Library") {
+            while (true) {
+                libraryVideos = savedVideos(context)
+                delay(2000)
+            }
+        }
+    }
 
     MaterialTheme(colorScheme = darkColorScheme(background = AppBg, surface = Surface, primary = Accent, onBackground = MainText, onSurface = MainText)) {
         Column(Modifier.fillMaxSize().background(AppBg)) {
@@ -84,7 +95,7 @@ private fun FlameMcApp() {
                 when (page) {
                     "More" -> {
                         PageHeading("More tools", "Extra tools for your video projects.")
-                        listOf("Script", "Elements", "Audio", "Retake", "Export", "Connection").forEach { tool ->
+                        listOf("Video Library", "Script", "Elements", "Audio", "Retake", "Export", "Connection").forEach { tool ->
                             Row(Modifier.fillMaxWidth().background(Surface, RoundedCornerShape(14.dp)).clickable { page = tool }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(tool, color = MainText, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                                 Text("Open  ›", color = Accent, fontSize = 12.sp)
@@ -92,6 +103,26 @@ private fun FlameMcApp() {
                         }
                     }
 
+                    "Video Library" -> {
+                        PageHeading("My Videos", "Saved on this phone · available offline")
+                        val totalBytes = libraryVideos.sumOf { it.length() }
+                        Text("${libraryVideos.size} videos · ${formatBytes(totalBytes)} used", color = Muted, fontSize = 12.sp)
+                        if (libraryVideos.isEmpty()) {
+                            EmptyPanel("No saved videos yet", "Generate a video, then tap Download MP4. It will be stored on this phone.")
+                        } else {
+                            libraryVideos.forEach { video ->
+                                Panel {
+                                    Text(video.name, color = MainText, fontWeight = FontWeight.Medium)
+                                    Text(formatBytes(video.length()), color = Muted, fontSize = 11.sp)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(onClick = { openSavedVideo(context, video) }, colors = ButtonDefaults.buttonColors(containerColor = Accent), modifier = Modifier.weight(1f)) { Text("▶ Play") }
+                                        OutlinedButton(onClick = { if (video.delete()) libraryVideos = savedVideos(context) }, modifier = Modifier.weight(1f)) { Text("Delete") }
+                                    }
+                                }
+                            }
+                        }
+                        Text("Videos are stored in FlameMC's app folder on your phone. Clearing app data or uninstalling FlameMC may remove them.", color = Muted, fontSize = 11.sp)
+                    }
                     "Connection" -> {
                         PageHeading("Video connection", "Connect FlameMC to your deployed generation server.")
                         Panel {
@@ -272,7 +303,7 @@ private fun FlameMcApp() {
             }
             NavigationBar(containerColor = Color(0xFF292929), contentColor = MainText) {
                 listOf("Create", "Projects", "Storyboard", "Timeline", "More").forEach { item ->
-                    NavigationBarItem(selected = page == item || (item == "More" && page in listOf("Script", "Elements", "Audio", "Retake", "Export", "Connection")),
+                    NavigationBarItem(selected = page == item || (item == "More" && page in listOf("Video Library", "Script", "Elements", "Audio", "Retake", "Export", "Connection")),
                         onClick = { page = item }, icon = { Text(when(item) { "Create" -> "✦"; "Projects" -> "▦"; "Storyboard" -> "▤"; "Timeline" -> "▥"; else -> "•••" }) },
                         label = { Text(item, fontSize = 9.sp) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Accent, selectedTextColor = Accent, indicatorColor = Color(0xFF17483D), unselectedIconColor = Muted, unselectedTextColor = Muted))
                 }
@@ -354,14 +385,32 @@ private suspend fun apiRequest(baseUrl: String, token: String?, method: String, 
     }
 
 private fun downloadVideo(context: Context, videoUrl: String) {
+    val fileName = "FlameMC-" + System.currentTimeMillis() + ".mp4"
     val request = DownloadManager.Request(Uri.parse(videoUrl))
-        .setTitle("FlameMC video")
-        .setDescription("Your generated video")
+        .setTitle(fileName)
+        .setDescription("Saving to your phone's FlameMC video library")
         .setMimeType("video/mp4")
         .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-        .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, "FlameMC-" + System.currentTimeMillis() + ".mp4")
+        .setDestinationInExternalFilesDir(context, android.os.Environment.DIRECTORY_MOVIES, "FlameMC/$fileName")
     val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
     manager.enqueue(request)
+}
+
+private fun savedVideos(context: Context): List<File> {
+    val folder = File(context.getExternalFilesDir(android.os.Environment.DIRECTORY_MOVIES), "FlameMC")
+    return folder.listFiles()?.filter { it.isFile && it.extension.equals("mp4", true) }?.sortedByDescending { it.lastModified() } ?: emptyList()
+}
+
+private fun formatBytes(bytes: Long): String = when {
+    bytes >= 1024L * 1024L * 1024L -> String.format("%.2f GB", bytes / (1024.0 * 1024.0 * 1024.0))
+    bytes >= 1024L * 1024L -> String.format("%.1f MB", bytes / (1024.0 * 1024.0))
+    else -> String.format("%.0f KB", bytes / 1024.0)
+}
+
+private fun openSavedVideo(context: Context, file: File) {
+    val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
+    val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    context.startActivity(intent)
 }
 
 @Composable
