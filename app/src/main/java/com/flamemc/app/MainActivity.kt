@@ -157,7 +157,7 @@ private fun FlameMcApp() {
                             val requestedSeconds = durationSeconds(duration)
                             Text("Estimated phone storage: about " + formatBytes((requestedSeconds * 1024L * 1024L).toLong()) + ". Actual size depends on quality and compression.", color = Muted, fontSize = 11.sp)
                             if (requestedSeconds > 10) {
-                                Text("Long videos up to 3 minutes are planned as multiple connected scenes. The current generation engine only accepts clips up to 10 seconds, so longer generation is not active yet.", color = Color(0xFFFFC36B), fontSize = 11.sp)
+                                Text("Long videos are generated as multiple short scenes and stitched into one MP4. This needs a configured video provider and FFmpeg on the backend.", color = Color(0xFFFFC36B), fontSize = 11.sp)
                             }
                             Text("Aspect ratio", color = Muted, fontSize = 12.sp)
                             ChoiceRow(listOf("16:9", "9:16"), ratio) { ratio = it }
@@ -193,7 +193,7 @@ private fun FlameMcApp() {
                                                 )
                                                 val jobId = submitted.getString("id")
                                                 var finished = false
-                                                repeat(if (longFilm) 1200 else 120) { attempt ->
+                                                repeat(if (longFilm) 3600 else 120) { attempt ->
                                                     if (!finished) {
                                                         delay(3000)
                                                         val statusPath = if (longFilm) "/api/films/" + jobId else "/api/generations/" + jobId
@@ -225,8 +225,12 @@ private fun FlameMcApp() {
                             if (notice.isNotBlank()) Text(notice, color = Muted, fontSize = 12.sp)
                             if (generatedVideoUrl.isNotBlank()) {
                                 Button(onClick = {
-                                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(generatedVideoUrl))) }
-                                        .onFailure { notice = "Could not open the video link." }
+                                    if (generatedVideoUrl.contains("/api/films/")) {
+                                        notice = "Tap Download MP4 to save your finished film, then play it from My Videos."
+                                    } else {
+                                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(generatedVideoUrl))) }
+                                            .onFailure { notice = "Could not open the video link." }
+                                    }
                                 }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Raised)) { Text("▶  Preview video") }
                                 Button(onClick = { downloadVideo(context, generatedVideoUrl, backendToken) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("↓  Download MP4") }
                             }
