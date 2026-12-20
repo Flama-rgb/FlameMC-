@@ -386,6 +386,7 @@ private suspend fun apiRequest(baseUrl: String, token: String?, method: String, 
 
 private fun downloadVideo(context: Context, videoUrl: String) {
     val fileName = "FlameMC-" + System.currentTimeMillis() + ".mp4"
+    File(context.getExternalFilesDir(android.os.Environment.DIRECTORY_MOVIES), "FlameMC").mkdirs()
     val request = DownloadManager.Request(Uri.parse(videoUrl))
         .setTitle(fileName)
         .setDescription("Saving to your phone's FlameMC video library")
