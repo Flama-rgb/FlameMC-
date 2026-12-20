@@ -2,7 +2,7 @@ import http from "node:http";
 
 const port = Number(process.env.PORT || 8787);
 const provider = (process.env.VIDEO_PROVIDER || "none").toLowerCase();
-const model = process.env.VIDEO_MODEL || "fal-ai/ltx-video-13b-distilled";
+const model = process.env.VIDEO_MODEL || "fal-ai/ltx-2.3/text-to-video";
 const jobs = new Map();
 
 function send(res, status, body) {
@@ -96,12 +96,12 @@ const server = http.createServer(async (req, res) => {
       return send(res, 400, { error: "This first provider integration currently supports text-to-video only." });
     }
     const duration = Number(body.durationSeconds || 5);
-    if (![5, 10, 20, 30, 60].includes(duration)) {
-      return send(res, 400, { error: "Choose a supported duration: 5, 10, 20, 30, or 60 seconds." });
+    if (![6, 8, 10].includes(duration)) {
+      return send(res, 400, { error: "Choose a supported duration: 6, 8, or 10 seconds." });
     }
     const aspectRatio = body.aspectRatio || "16:9";
-    if (!["16:9", "9:16", "1:1"].includes(aspectRatio)) {
-      return send(res, 400, { error: "Aspect ratio must be 16:9, 9:16, or 1:1." });
+    if (!["16:9", "9:16"].includes(aspectRatio)) {
+      return send(res, 400, { error: "Aspect ratio must be 16:9 or 9:16." });
     }
     if (!configured()) {
       return send(res, 503, {
@@ -116,10 +116,9 @@ const server = http.createServer(async (req, res) => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           prompt: body.prompt.trim(),
+          duration,
           aspect_ratio: aspectRatio,
-          num_frames: Math.min(1441, duration * 24),
-          resolution: "720p",
-          enable_safety_checker: true
+          resolution: "1080p"
         })
       });
       if (!submitted.request_id || !submitted.status_url || !submitted.response_url) {
