@@ -1,6 +1,19 @@
 package com.flamemc.app
 
 import android.os.Bundle
+import android.app.DownloadManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -47,6 +60,12 @@ private fun FlameMcApp() {
     var projectName by remember { mutableStateOf("My first film") }
     var script by remember { mutableStateOf("") }
     var elementName by remember { mutableStateOf("") }
+    var backendUrl by remember { mutableStateOf("") }
+    var backendToken by remember { mutableStateOf("") }
+    var generatedVideoUrl by remember { mutableStateOf("") }
+    var isGenerating by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     MaterialTheme(colorScheme = darkColorScheme(background = AppBg, surface = Surface, primary = Accent, onBackground = MainText, onSurface = MainText)) {
         Column(Modifier.fillMaxSize().background(AppBg)) {
@@ -65,11 +84,33 @@ private fun FlameMcApp() {
                 when (page) {
                     "More" -> {
                         PageHeading("More tools", "Extra tools for your video projects.")
-                        listOf("Script", "Elements", "Audio", "Retake", "Export").forEach { tool ->
+                        listOf("Script", "Elements", "Audio", "Retake", "Export", "Connection").forEach { tool ->
                             Row(Modifier.fillMaxWidth().background(Surface, RoundedCornerShape(14.dp)).clickable { page = tool }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(tool, color = MainText, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                                 Text("Open  ›", color = Accent, fontSize = 12.sp)
                             }
+                        }
+                    }
+
+                    "Connection" -> {
+                        PageHeading("Video connection", "Connect FlameMC to your deployed generation server.")
+                        Panel {
+                            Text("Backend URL", color = MainText, fontWeight = FontWeight.Medium)
+                            OutlinedTextField(backendUrl, { backendUrl = it.trimEnd('/') }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("https://your-server.example.com") }, singleLine = true)
+                            Text("Backend access token", color = MainText, fontWeight = FontWeight.Medium)
+                            OutlinedTextField(backendToken, { backendToken = it }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("Server token") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                            Text("This is the FlameMC server token, not the provider API key. Never put the provider key in the app.", color = Muted, fontSize = 11.sp)
+                            Button(onClick = {
+                                scope.launch {
+                                    notice = "Checking server..."
+                                    val result = runCatching { apiRequest(backendUrl, null, "GET", "/health") }
+                                    notice = result.fold(
+                                        { if (it.optBoolean("generationConfigured")) "Server connected · provider configured" else "Server reachable · provider not configured" },
+                                        { "Connection failed: " + (it.message ?: "Check the URL.") }
+                                    )
+                                }
+                            }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("Test server connection") }
+                            if (notice.isNotBlank()) Text(notice, color = Muted, fontSize = 12.sp)
                         }
                     }
                     "Create" -> {
@@ -88,10 +129,69 @@ private fun FlameMcApp() {
                             ChoiceRow(listOf("Cinematic", "Anime", "Realistic", "Animation"), style) { style = it }
                             Text("Camera movement", color = Muted, fontSize = 12.sp)
                             ChoiceRow(listOf("Static", "Slow dolly", "Pan", "Tilt", "Crane", "Handheld"), camera) { camera = it }
-                            Button(onClick = { notice = if (prompt.isBlank()) "Write a prompt first." else "Settings saved. AI generation needs a connected provider and secure server." }, modifier = Modifier.fillMaxWidth().height(50.dp), colors = ButtonDefaults.buttonColors(containerColor = Accent), shape = RoundedCornerShape(13.dp)) {
-                                Text("✦  Generate video", fontWeight = FontWeight.SemiBold)
-                            }
+
+                            Button(
+                                enabled = !isGenerating,
+                                onClick = {
+                                    if (prompt.isBlank()) {
+                                        notice = "Write a prompt first."
+                                    } else if (mode != "Text to video") {
+                                        notice = "This connected version currently supports Text to video only."
+                                    } else if (backendUrl.isBlank() || backendToken.isBlank()) {
+                                        notice = "Open More → Connection and enter your deployed backend URL and server token."
+                                    } else {
+                                        scope.launch {
+                                            isGenerating = true
+                                            generatedVideoUrl = ""
+                                            notice = "Submitting your video..."
+                                            try {
+                                                val submitted = apiRequest(
+                                                    backendUrl, backendToken, "POST", "/api/generations",
+                                                    JSONObject()
+                                                        .put("prompt", prompt.trim() + ". Visual style: " + style + ". Camera movement: " + camera + ".")
+                                                        .put("mode", "text-to-video")
+                                                        .put("durationSeconds", duration.removeSuffix(" sec").toInt())
+                                                        .put("aspectRatio", ratio)
+                                                )
+                                                val jobId = submitted.getString("id")
+                                                var finished = false
+                                                repeat(120) { attempt ->
+                                                    if (!finished) {
+                                                        delay(3000)
+                                                        val status = apiRequest(backendUrl, backendToken, "GET", "/api/generations/" + jobId)
+                                                        when (status.optString("status").lowercase()) {
+                                                            "completed" -> {
+                                                                generatedVideoUrl = status.getString("videoUrl")
+                                                                notice = "Your video is ready!"
+                                                                finished = true
+                                                            }
+                                                            "failed" -> throw IllegalStateException(status.optString("error", "Video generation failed."))
+                                                            else -> notice = "Generating your video... " + (attempt + 1) + "/120"
+                                                        }
+                                                    }
+                                                }
+                                                if (!finished) notice = "Still processing. Try checking again shortly."
+                                            } catch (error: Exception) {
+                                                notice = error.message ?: "Could not generate the video."
+                                            } finally {
+                                                isGenerating = false
+                                            }
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth().height(50.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Accent),
+                                shape = RoundedCornerShape(13.dp)
+                            ) { Text(if (isGenerating) "Generating..." else "✦  Generate video", fontWeight = FontWeight.SemiBold) }
                             if (notice.isNotBlank()) Text(notice, color = Muted, fontSize = 12.sp)
+                            if (generatedVideoUrl.isNotBlank()) {
+                                Button(onClick = {
+                                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(generatedVideoUrl))) }
+                                        .onFailure { notice = "Could not open the video link." }
+                                }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Raised)) { Text("▶  Preview video") }
+                                Button(onClick = { downloadVideo(context, generatedVideoUrl) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("↓  Download MP4") }
+                            }
+
                         }
                         PageHeading("Recent generations", "Your generated shots will appear here.")
                         EmptyPanel("No generations yet", "Create your first shot to start building a film.")
@@ -172,7 +272,7 @@ private fun FlameMcApp() {
             }
             NavigationBar(containerColor = Color(0xFF292929), contentColor = MainText) {
                 listOf("Create", "Projects", "Storyboard", "Timeline", "More").forEach { item ->
-                    NavigationBarItem(selected = page == item || (item == "More" && page in listOf("Script", "Elements", "Audio", "Retake", "Export")),
+                    NavigationBarItem(selected = page == item || (item == "More" && page in listOf("Script", "Elements", "Audio", "Retake", "Export", "Connection")),
                         onClick = { page = item }, icon = { Text(when(item) { "Create" -> "✦"; "Projects" -> "▦"; "Storyboard" -> "▤"; "Timeline" -> "▥"; else -> "•••" }) },
                         label = { Text(item, fontSize = 9.sp) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Accent, selectedTextColor = Accent, indicatorColor = Color(0xFF17483D), unselectedIconColor = Muted, unselectedTextColor = Muted))
                 }
@@ -223,6 +323,45 @@ private fun FeatureTile(title: String, subtitle: String) {
 @Composable
 private fun ProjectTile(title: String, subtitle: String) {
     FeatureTile(title, subtitle)
+}
+
+
+private suspend fun apiRequest(baseUrl: String, token: String?, method: String, path: String, body: JSONObject? = null): JSONObject =
+    withContext(Dispatchers.IO) {
+        val connection = (URL(baseUrl.trimEnd('/') + path).openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 20000
+            readTimeout = 30000
+            setRequestProperty("Accept", "application/json")
+            if (!token.isNullOrBlank()) setRequestProperty("Authorization", "Bearer " + token)
+            if (body != null) {
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+            }
+        }
+        try {
+            if (body != null) connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
+            val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val json = if (response.isBlank()) JSONObject() else JSONObject(response)
+            if (connection.responseCode !in 200..299) {
+                throw IllegalStateException(json.optString("error", "Server error " + connection.responseCode))
+            }
+            json
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+private fun downloadVideo(context: Context, videoUrl: String) {
+    val request = DownloadManager.Request(Uri.parse(videoUrl))
+        .setTitle("FlameMC video")
+        .setDescription("Your generated video")
+        .setMimeType("video/mp4")
+        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+        .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, "FlameMC-" + System.currentTimeMillis() + ".mp4")
+    val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+    manager.enqueue(request)
 }
 
 @Composable
