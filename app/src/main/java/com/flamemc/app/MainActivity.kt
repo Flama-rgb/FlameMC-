@@ -63,6 +63,15 @@ private fun FlameMcApp() {
             HorizontalDivider(color = Color(0xFF3A3A3A))
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(17.dp)) {
                 when (page) {
+                    "More" -> {
+                        PageHeading("More tools", "Extra tools for your video projects.")
+                        listOf("Script", "Elements", "Audio", "Retake", "Export").forEach { tool ->
+                            Row(Modifier.fillMaxWidth().background(Surface, RoundedCornerShape(14.dp)).clickable { page = tool }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(tool, color = MainText, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                                Text("Open  ›", color = Accent, fontSize = 12.sp)
+                            }
+                        }
+                    }
                     "Create" -> {
                         PageHeading("Create a video", "Start with a prompt, image or script.")
                         Panel {
@@ -164,7 +173,7 @@ private fun FlameMcApp() {
             NavigationBar(containerColor = Color(0xFF292929), contentColor = MainText) {
                 listOf("Create", "Projects", "Storyboard", "Timeline", "More").forEach { item ->
                     NavigationBarItem(selected = page == item || (item == "More" && page in listOf("Script", "Elements", "Audio", "Retake", "Export")),
-                        onClick = { page = if (item == "More") "Script" else item }, icon = { Text(when(item) { "Create" -> "✦"; "Projects" -> "▦"; "Storyboard" -> "▤"; "Timeline" -> "▥"; else -> "•••" }) },
+                        onClick = { page = item }, icon = { Text(when(item) { "Create" -> "✦"; "Projects" -> "▦"; "Storyboard" -> "▤"; "Timeline" -> "▥"; else -> "•••" }) },
                         label = { Text(item, fontSize = 9.sp) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Accent, selectedTextColor = Accent, indicatorColor = Color(0xFF17483D), unselectedIconColor = Muted, unselectedTextColor = Muted))
                 }
             }
