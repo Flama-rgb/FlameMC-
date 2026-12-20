@@ -173,8 +173,6 @@ private fun FlameMcApp() {
                                         notice = "Write a prompt first."
                                     } else if (mode != "Text to video") {
                                         notice = "This connected version currently supports Text to video only."
-                                    } else if (durationSeconds(duration) > 10) {
-                                        notice = "The current engine only supports clips up to 10 seconds. Long-video scene stitching still needs to be built."
                                     } else if (backendUrl.isBlank() || backendToken.isBlank()) {
                                         notice = "Open More → Connection and enter your deployed backend URL and server token."
                                     } else {
@@ -183,8 +181,10 @@ private fun FlameMcApp() {
                                             generatedVideoUrl = ""
                                             notice = "Submitting your video..."
                                             try {
+                                                val longFilm = durationSeconds(duration) > 10
+                                                val endpoint = if (longFilm) "/api/films" else "/api/generations"
                                                 val submitted = apiRequest(
-                                                    backendUrl, backendToken, "POST", "/api/generations",
+                                                    backendUrl, backendToken, "POST", endpoint,
                                                     JSONObject()
                                                         .put("prompt", prompt.trim() + ". Visual style: " + style + ". Camera movement: " + camera + ".")
                                                         .put("mode", "text-to-video")
@@ -193,22 +193,23 @@ private fun FlameMcApp() {
                                                 )
                                                 val jobId = submitted.getString("id")
                                                 var finished = false
-                                                repeat(120) { attempt ->
+                                                repeat(if (longFilm) 1200 else 120) { attempt ->
                                                     if (!finished) {
                                                         delay(3000)
-                                                        val status = apiRequest(backendUrl, backendToken, "GET", "/api/generations/" + jobId)
+                                                        val statusPath = if (longFilm) "/api/films/" + jobId else "/api/generations/" + jobId
+                                                        val status = apiRequest(backendUrl, backendToken, "GET", statusPath)
                                                         when (status.optString("status").lowercase()) {
                                                             "completed" -> {
-                                                                generatedVideoUrl = status.getString("videoUrl")
-                                                                notice = "Your video is ready!"
+                                                                generatedVideoUrl = if (longFilm) backendUrl.trimEnd('/') + "/api/films/" + jobId + "/video" else status.getString("videoUrl")
+                                                                notice = if (longFilm) "Your film is ready! Scenes stitched together." else "Your video is ready!"
                                                                 finished = true
                                                             }
                                                             "failed" -> throw IllegalStateException(status.optString("error", "Video generation failed."))
-                                                            else -> notice = "Generating your video... " + (attempt + 1) + "/120"
+                                                            else -> notice = if (longFilm) "Generating scene " + status.optInt("progress") + "/" + status.optInt("totalClips") + " · " + status.optString("status") else "Generating your video... " + (attempt + 1) + "/120"
                                                         }
                                                     }
                                                 }
-                                                if (!finished) notice = "Still processing. Try checking again shortly."
+                                                if (!finished) notice = "Still processing. Check again shortly."
                                             } catch (error: Exception) {
                                                 notice = error.message ?: "Could not generate the video."
                                             } finally {
@@ -227,7 +228,7 @@ private fun FlameMcApp() {
                                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(generatedVideoUrl))) }
                                         .onFailure { notice = "Could not open the video link." }
                                 }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Raised)) { Text("▶  Preview video") }
-                                Button(onClick = { downloadVideo(context, generatedVideoUrl) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("↓  Download MP4") }
+                                Button(onClick = { downloadVideo(context, generatedVideoUrl, backendToken) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("↓  Download MP4") }
                             }
 
                         }
@@ -391,13 +392,14 @@ private suspend fun apiRequest(baseUrl: String, token: String?, method: String, 
         }
     }
 
-private fun downloadVideo(context: Context, videoUrl: String) {
+private fun downloadVideo(context: Context, videoUrl: String, token: String? = null) {
     val fileName = "FlameMC-" + System.currentTimeMillis() + ".mp4"
     File(context.getExternalFilesDir(android.os.Environment.DIRECTORY_MOVIES), "FlameMC").mkdirs()
     val request = DownloadManager.Request(Uri.parse(videoUrl))
         .setTitle(fileName)
         .setDescription("Saving to your phone's FlameMC video library")
         .setMimeType("video/mp4")
+        .apply { if (!token.isNullOrBlank() && videoUrl.contains("/api/films/")) addRequestHeader("Authorization", "Bearer " + token) }
         .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
         .setDestinationInExternalFilesDir(context, android.os.Environment.DIRECTORY_MOVIES, "FlameMC/$fileName")
     val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
