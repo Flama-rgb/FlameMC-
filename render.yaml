@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: flamemc-api
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: VIDEO_PROVIDER
+        value: none
+      - key: FLAMEMC_APP_TOKEN
+        generateValue: true
