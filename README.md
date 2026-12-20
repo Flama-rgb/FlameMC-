@@ -2,10 +2,9 @@
 
 Neon gaming-style Android app starter built with Kotlin and Jetpack Compose.
 
-## Build an APK with GitHub Actions
-1. Upload all files in this folder to the repository's `main` branch.
-2. Open **Actions → Build FlameMC APK**. A push to `main` also starts a build.
-3. When the workflow finishes, download the `FlameMC-debug-apk` artifact.
+## Build the Android APK
+A GitHub Actions workflow builds a debug APK whenever code is pushed to `main`.
+Open **Actions → Build FlameMC APK**, wait for the run to finish, then download the `FlameMC-debug-apk` artifact.
 
 ## Current status
 This is an early UI prototype. It includes a prompt field, text-to-video/image-to-video mode selection, duration selection, and a projects placeholder. It does **not** yet generate videos, accept image uploads, edit a storyboard/timeline, play generated clips, or download generated videos.
