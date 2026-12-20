@@ -164,7 +164,7 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
-  const filmMatch = url.pathname.match(/^\\/api\\/films\\/([A-Za-z0-9-]+)(?:\\/video)?$/);
+  const filmMatch = url.pathname.match(/^\/api\/films\/([A-Za-z0-9-]+)(?:\/video)?$/);
   if (req.method === "GET" && filmMatch) {
     const isVideo = url.pathname.endsWith("/video");
     const id = filmMatch[1];
