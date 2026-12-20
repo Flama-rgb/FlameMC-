@@ -62,12 +62,12 @@ private fun FlameMcApp() {
     var projectName by remember { mutableStateOf("My first film") }
     var script by remember { mutableStateOf("") }
     var elementName by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    val preferences = remember { context.getSharedPreferences("flamemc_settings", Context.MODE_PRIVATE) }
     var backendUrl by remember { mutableStateOf(preferences.getString("backend_url", "https://flamemc-api-j0r3.onrender.com") ?: "https://flamemc-api-j0r3.onrender.com") }
     var backendToken by remember { mutableStateOf("") }
     var generatedVideoUrl by remember { mutableStateOf("") }
     var isGenerating by remember { mutableStateOf(false) }
-    val context = LocalContext.current
-    val preferences = remember { context.getSharedPreferences("flamemc_settings", Context.MODE_PRIVATE) }
     var openAiEnabled by remember { mutableStateOf(preferences.getBoolean("openai_enabled", false)) }
     val scope = rememberCoroutineScope()
     var libraryVideos by remember { mutableStateOf(emptyList<File>()) }
