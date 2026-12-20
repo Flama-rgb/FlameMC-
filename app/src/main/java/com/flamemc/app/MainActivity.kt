@@ -62,7 +62,7 @@ private fun FlameMcApp() {
     var projectName by remember { mutableStateOf("My first film") }
     var script by remember { mutableStateOf("") }
     var elementName by remember { mutableStateOf("") }
-    var backendUrl by remember { mutableStateOf("") }
+    var backendUrl by remember { mutableStateOf(preferences.getString("backend_url", "https://flamemc-api-j0r3.onrender.com") ?: "https://flamemc-api-j0r3.onrender.com") }
     var backendToken by remember { mutableStateOf("") }
     var generatedVideoUrl by remember { mutableStateOf("") }
     var isGenerating by remember { mutableStateOf(false) }
@@ -140,7 +140,7 @@ private fun FlameMcApp() {
                                 })
                             }
                             Text("Backend URL", color = MainText, fontWeight = FontWeight.Medium)
-                            OutlinedTextField(backendUrl, { backendUrl = it.trimEnd('/') }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("https://your-server.example.com") }, singleLine = true)
+                            OutlinedTextField(backendUrl, { backendUrl = it.trimEnd('/'); preferences.edit().putString("backend_url", backendUrl).apply() }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("https://your-server.example.com") }, singleLine = true)
                             Text("Backend access token", color = MainText, fontWeight = FontWeight.Medium)
                             OutlinedTextField(backendToken, { backendToken = it }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("Server token") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
                             Text("This is only the FlameMC server token. OpenAI and video-provider keys stay on the backend server, never in the app.", color = Muted, fontSize = 11.sp)
