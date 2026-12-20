@@ -1,6 +1,17 @@
 # FlameMC backend
 
-Node.js 20+ API for submitting and checking AI video-generation jobs.
+Node.js 20+ API for FlameMC. The default configuration is **free-first and does not call a paid AI provider**.
+
+## Important: what "free" means
+
+- The Android app and this backend can be run without a subscription.
+- The backend defaults to `VIDEO_PROVIDER=none`; video generation is disabled until a real local engine is connected.
+- Open model weights may be free to download, but generating video still requires suitable computer hardware and electricity. A phone-only, unlimited, cloud-hosted AI video service cannot be promised at zero cost.
+- Do not enter payment details or paid-provider API keys to use the free-first configuration.
+
+## Free local-generation direction
+
+For genuinely zero provider fees, run an open video-generation engine on a computer you control and connect FlameMC to that local engine. This is not yet wired into this Node API, so generation will remain unavailable rather than silently falling back to a paid provider. Hardware requirements depend on the model. For example, FreeVideo documents an NVIDIA GPU with at least 8 GB VRAM and 16 GB system RAM: https://github.com/FlashML-org/FreeVideo . Allegro-TI2V is an open model, but its documented example uses about 9.3 GB GPU memory with CPU offloading: https://huggingface.co/rhymes-ai/Allegro-TI2V .
 
 ## Run locally
 
@@ -10,37 +21,19 @@ cp .env.example .env
 npm start
 ```
 
-Set real secrets only in your local ignored `.env` file or your backend host's secret manager:
-- `VIDEO_PROVIDER=fal`
-- `VIDEO_MODEL=fal-ai/ltx-2.3/text-to-video`
-- `VIDEO_PROVIDER_API_KEY`: provider key
-- `FLAMEMC_APP_TOKEN`: long random app-to-backend bearer token
-- `CORS_ORIGIN`: exact trusted web origin, if a web client is used
-
-Never commit real secrets or place them in the Android APK. Do not expose a paid generation endpoint publicly without user authentication, quotas, abuse protection, and spending limits.
-
 ## API
 
 - `GET /health` — service and configuration status.
-- `POST /api/generations` — submit a text-to-video job. Requires `Authorization: Bearer <FLAMEMC_APP_TOKEN>`.
-- `GET /api/generations/:id` — check job status and retrieve the result URL. Requires the same authorization.
+- `POST /api/generations` — currently returns a not-configured response unless a supported generation provider is deliberately configured.
+- `GET /api/generations/:id` — check a generation job.
 
-Example request body:
+## Safety and cost controls
 
-```json
-{
-  "prompt": "A cinematic view of a futuristic city at sunset",
-  "mode": "text-to-video",
-  "durationSeconds": 8,
-  "aspectRatio": "16:9"
-}
-```
+The previous LTX 2.3 Pro / fal adapter can incur usage charges. The example environment no longer selects it. Keep paid-provider support disabled unless an adult has reviewed the price, billing, and spending limits. Never put provider secrets in the Android APK or commit them to GitHub.
 
-The adapter uses fal's LTX 2.3 Pro text-to-video endpoint at 1080p. It supports 6, 8, or 10 seconds and 16:9 or 9:16. Image-to-video and audio-to-video are not implemented yet. fal currently lists this endpoint at $0.08 per second for 1080p; generation must remain disabled until an adult has reviewed the provider's billing and configured the server-side key and spending limits.
+## Current limitations
 
-## Important limitations
-
-- Queue metadata is held in memory. Jobs may no longer be queryable after a server restart; use persistent storage before production.
-- The returned video URL is the provider's URL; durable FlameMC storage and signed download links are not implemented yet.
-- The app still needs a deployed backend URL and authenticated client integration.
-- Provider requests can incur charges. Review current model pricing and set spending limits before enabling generation.
+- A free local model runner is not yet integrated with this backend.
+- Image-to-video and audio-to-video are not implemented.
+- The Android app still needs a reachable backend and a real generation engine before it can create videos.
+- This repository update does not mean generation has been tested or is working end-to-end.
