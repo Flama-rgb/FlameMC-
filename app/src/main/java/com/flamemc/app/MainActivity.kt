@@ -67,6 +67,8 @@ private fun FlameMcApp() {
     var generatedVideoUrl by remember { mutableStateOf("") }
     var isGenerating by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val preferences = remember { context.getSharedPreferences("flamemc_settings", Context.MODE_PRIVATE) }
+    var openAiEnabled by remember { mutableStateOf(preferences.getBoolean("openai_enabled", false)) }
     val scope = rememberCoroutineScope()
     var libraryVideos by remember { mutableStateOf(emptyList<File>()) }
     LaunchedEffect(page) {
@@ -126,6 +128,17 @@ private fun FlameMcApp() {
                     "Connection" -> {
                         PageHeading("Connections", "Connect FlameMC to your backend and optional AI services.")
                         Panel {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text("ChatGPT / OpenAI assistant", color = MainText, fontWeight = FontWeight.Medium)
+                                    Text(if (openAiEnabled) "Enabled · AI script requests are allowed" else "Disabled · no AI script requests will be sent", color = Muted, fontSize = 11.sp)
+                                }
+                                Switch(checked = openAiEnabled, onCheckedChange = {
+                                    openAiEnabled = it
+                                    preferences.edit().putBoolean("openai_enabled", it).apply()
+                                    notice = if (it) "OpenAI assistant enabled. A backend API key is still required." else "OpenAI assistant disabled in this app."
+                                })
+                            }
                             Text("Backend URL", color = MainText, fontWeight = FontWeight.Medium)
                             OutlinedTextField(backendUrl, { backendUrl = it.trimEnd('/') }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("https://your-server.example.com") }, singleLine = true)
                             Text("Backend access token", color = MainText, fontWeight = FontWeight.Medium)
@@ -250,13 +263,15 @@ private fun FlameMcApp() {
                         ProjectTile(projectName, "Gen Space · Storyboard · Timeline")
                     }
                     "Script" -> {
-                        PageHeading("AI Scriptwriter", "Turn an idea into a scene-by-scene script with OpenAI.")
+                        PageHeading("AI Scriptwriter", if (openAiEnabled) "Turn an idea into a scene-by-scene script with OpenAI." else "Switch on the OpenAI assistant in More → Connection to use AI scriptwriting.")
                         Panel {
                             OutlinedTextField(script, { script = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp), label = { Text("Your story idea or script") }, placeholder = { Text("A young explorer discovers a hidden city...") }, minLines = 6)
                             Button(
-                                enabled = !isGenerating,
+                                enabled = !isGenerating && openAiEnabled,
                                 onClick = {
-                                    if (script.isBlank()) {
+                                    if (!openAiEnabled) {
+                                        notice = "Turn on the ChatGPT / OpenAI assistant in More → Connection first."
+                                    } else if (script.isBlank()) {
                                         notice = "Add a story idea first."
                                     } else if (backendUrl.isBlank() || backendToken.isBlank()) {
                                         notice = "Connect your FlameMC backend in More → Connection first."
