@@ -24,8 +24,15 @@ npm start
 ## API
 
 - `GET /health` — service and configuration status.
-- `POST /api/generations` — currently returns a not-configured response unless a supported generation provider is deliberately configured.
-- `GET /api/generations/:id` — check a generation job.
+- `POST /api/generations` — submit a single 6, 8 or 10 second clip.
+- `GET /api/generations/:id` — check a single-clip job.
+- `POST /api/films` — submit a 15 second, 30 second, 1 minute, 2 minute or 3 minute film. The server generates multiple clips in sequence and stitches them into one MP4.
+- `GET /api/films/:id` — check scene-generation and stitching progress.
+- `GET /api/films/:id/video` — download the finished MP4 (requires the app bearer token).
+
+## Long-film requirements
+
+Long-film stitching requires the `ffmpeg` executable to be installed on the backend host, with the `libx264` encoder available. It also requires a configured video provider; each scene is a separate provider generation and may incur separate charges. The 15-second preset currently assembles two 8-second clips, so its rendered result is 16 seconds. Jobs and finished files are held in the backend process memory/temp folder; restarting or redeploying the server clears them. This first version generates scenes sequentially and does not yet provide script-aware scene planning, guaranteed character consistency, or durable job storage.
 
 ## Safety and cost controls
 
