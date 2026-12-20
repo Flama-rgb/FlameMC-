@@ -12,7 +12,7 @@ npm start
 
 Set real secrets only in your local ignored `.env` file or your backend host's secret manager:
 - `VIDEO_PROVIDER=fal`
-- `VIDEO_MODEL=fal-ai/ltx-video-13b-distilled`
+- `VIDEO_MODEL=fal-ai/ltx-2.3/text-to-video`
 - `VIDEO_PROVIDER_API_KEY`: provider key
 - `FLAMEMC_APP_TOKEN`: long random app-to-backend bearer token
 - `CORS_ORIGIN`: exact trusted web origin, if a web client is used
@@ -31,12 +31,12 @@ Example request body:
 {
   "prompt": "A cinematic view of a futuristic city at sunset",
   "mode": "text-to-video",
-  "durationSeconds": 5,
+  "durationSeconds": 8,
   "aspectRatio": "16:9"
 }
 ```
 
-The first adapter uses fal's LTX Video 13B Distilled text-to-video endpoint at 720p. It supports 5, 10, 20, 30, or 60 seconds and 16:9, 9:16, or 1:1. Image-to-video and audio-to-video are not implemented yet.
+The adapter uses fal's LTX 2.3 Pro text-to-video endpoint at 1080p. It supports 6, 8, or 10 seconds and 16:9 or 9:16. Image-to-video and audio-to-video are not implemented yet. fal currently lists this endpoint at $0.08 per second for 1080p; generation must remain disabled until an adult has reviewed the provider's billing and configured the server-side key and spending limits.
 
 ## Important limitations
 
