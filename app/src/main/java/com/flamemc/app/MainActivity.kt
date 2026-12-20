@@ -22,9 +22,9 @@ import androidx.compose.ui.unit.sp
 
 private val AppBg = Color(0xFF212121)
 private val Surface = Color(0xFF2F2F2F)
-private val SurfaceRaised = Color(0xFF383838)
-private val TextMain = Color(0xFFF4F4F4)
-private val TextMuted = Color(0xFFAAAAAA)
+private val Raised = Color(0xFF383838)
+private val MainText = Color(0xFFF4F4F4)
+private val Muted = Color(0xFFAAAAAA)
 private val Accent = Color(0xFF10A37F)
 
 class MainActivity : ComponentActivity() {
@@ -36,127 +36,191 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun FlameMcApp() {
+    var page by remember { mutableStateOf("Create") }
     var prompt by remember { mutableStateOf("") }
     var mode by remember { mutableStateOf("Text to video") }
     var duration by remember { mutableStateOf("10 sec") }
-    var quality by remember { mutableStateOf("Highest available") }
+    var ratio by remember { mutableStateOf("16:9") }
+    var camera by remember { mutableStateOf("Slow dolly") }
+    var style by remember { mutableStateOf("Cinematic") }
     var notice by remember { mutableStateOf("") }
+    var projectName by remember { mutableStateOf("My first film") }
+    var script by remember { mutableStateOf("") }
+    var elementName by remember { mutableStateOf("") }
 
-    MaterialTheme(colorScheme = darkColorScheme(
-        background = AppBg, surface = Surface, primary = Accent,
-        onBackground = TextMain, onSurface = TextMain
-    )) {
-        Column(
-            modifier = Modifier.fillMaxSize().background(AppBg)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(22.dp)
-        ) {
-            // Simple, quiet app header
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier.size(38.dp).background(SurfaceRaised, RoundedCornerShape(12.dp)),
-                    contentAlignment = Alignment.Center
-                ) { Text("🔥", fontSize = 20.sp) }
-                Spacer(Modifier.width(11.dp))
+    MaterialTheme(colorScheme = darkColorScheme(background = AppBg, surface = Surface, primary = Accent, onBackground = MainText, onSurface = MainText)) {
+        Column(Modifier.fillMaxSize().background(AppBg)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(36.dp).background(Raised, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) { Text("🔥", fontSize = 19.sp) }
+                Spacer(Modifier.width(10.dp))
                 Column {
-                    Text("FlameMC", color = TextMain, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-                    Text("AI VIDEO STUDIO", color = TextMuted, fontSize = 9.sp, letterSpacing = 1.6.sp)
+                    Text("FlameMC", color = MainText, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Text("AI VIDEO STUDIO", color = Muted, fontSize = 9.sp, letterSpacing = 1.4.sp)
                 }
                 Spacer(Modifier.weight(1f))
-                Box(
-                    modifier = Modifier.background(Surface, CircleShape).padding(horizontal = 12.dp, vertical = 7.dp)
-                ) { Text("Preview", color = TextMuted, fontSize = 11.sp) }
+                Text("Preview", color = Muted, fontSize = 11.sp, modifier = Modifier.background(Surface, CircleShape).padding(horizontal = 11.dp, vertical = 7.dp))
             }
-
-            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text("Create a video", color = TextMain, fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
-                Text("Bring an idea to life with AI.", color = TextMuted, fontSize = 14.sp)
-            }
-
-            // Prompt composer
-            Column(
-                modifier = Modifier.fillMaxWidth()
-                    .background(Surface, RoundedCornerShape(22.dp))
-                    .border(1.dp, Color(0xFF454545), RoundedCornerShape(22.dp))
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                OutlinedTextField(
-                    value = prompt,
-                    onValueChange = { prompt = it; notice = "" },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 142.dp),
-                    placeholder = { Text("Describe the video you want to create...", color = TextMuted) },
-                    minLines = 5,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = TextMain,
-                        unfocusedTextColor = TextMain,
-                        focusedBorderColor = Color.Transparent,
-                        unfocusedBorderColor = Color.Transparent,
-                        cursorColor = Accent
-                    )
-                )
-                HorizontalDivider(color = Color(0xFF484848))
-                Text("Creation settings", color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                Text("Generation mode", color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ModeChip("Text to video", mode == "Text to video") { mode = "Text to video" }
-                    ModeChip("Image to video", mode == "Image to video") { mode = "Image to video" }
-                }
-                Text("Duration", color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("5 sec", "10 sec", "20 sec").forEach {
-                        ModeChip(it, duration == it) { duration = it }
+            HorizontalDivider(color = Color(0xFF3A3A3A))
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(17.dp)) {
+                when (page) {
+                    "Create" -> {
+                        PageHeading("Create a video", "Start with a prompt, image or script.")
+                        Panel {
+                            Text("Describe your video", color = MainText, fontWeight = FontWeight.Medium)
+                            OutlinedTextField(prompt, { prompt = it; notice = "" }, modifier = Modifier.fillMaxWidth().heightIn(min = 115.dp), placeholder = { Text("A cinematic scene of...") }, minLines = 4,
+                                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = MainText, unfocusedTextColor = MainText, focusedBorderColor = Accent, unfocusedBorderColor = Muted, cursorColor = Accent))
+                            Text("Generation", color = Muted, fontSize = 12.sp)
+                            ChoiceRow(listOf("Text to video", "Image to video", "Audio to video"), mode) { mode = it }
+                            Text("Duration", color = Muted, fontSize = 12.sp)
+                            ChoiceRow(listOf("5 sec", "10 sec", "20 sec"), duration) { duration = it }
+                            Text("Aspect ratio", color = Muted, fontSize = 12.sp)
+                            ChoiceRow(listOf("16:9", "9:16", "1:1"), ratio) { ratio = it }
+                            Text("Visual style", color = Muted, fontSize = 12.sp)
+                            ChoiceRow(listOf("Cinematic", "Anime", "Realistic", "Animation"), style) { style = it }
+                            Text("Camera movement", color = Muted, fontSize = 12.sp)
+                            ChoiceRow(listOf("Static", "Slow dolly", "Pan", "Tilt", "Crane", "Handheld"), camera) { camera = it }
+                            Button(onClick = { notice = if (prompt.isBlank()) "Write a prompt first." else "Settings saved. AI generation needs a connected provider and secure server." }, modifier = Modifier.fillMaxWidth().height(50.dp), colors = ButtonDefaults.buttonColors(containerColor = Accent), shape = RoundedCornerShape(13.dp)) {
+                                Text("✦  Generate video", fontWeight = FontWeight.SemiBold)
+                            }
+                            if (notice.isNotBlank()) Text(notice, color = Muted, fontSize = 12.sp)
+                        }
+                        PageHeading("Recent generations", "Your generated shots will appear here.")
+                        EmptyPanel("No generations yet", "Create your first shot to start building a film.")
+                    }
+                    "Projects" -> {
+                        PageHeading("Projects", "Keep every scene and asset in one workspace.")
+                        Panel {
+                            Text("New project", color = MainText, fontWeight = FontWeight.SemiBold)
+                            OutlinedTextField(projectName, { projectName = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Project name") })
+                            Button(onClick = { notice = if (projectName.isBlank()) "Enter a project name." else "Project workspace created locally for this preview." }, colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("Create project") }
+                            if (notice.isNotBlank()) Text(notice, color = Muted, fontSize = 12.sp)
+                        }
+                        ProjectTile(projectName, "Gen Space · Storyboard · Timeline")
+                    }
+                    "Script" -> {
+                        PageHeading("AI Scriptwriter", "Turn an idea into a scene-by-scene script.")
+                        Panel {
+                            OutlinedTextField(script, { script = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp), label = { Text("Your story idea or script") }, placeholder = { Text("A young explorer discovers a hidden city...") }, minLines = 6)
+                            Button(onClick = { notice = if (script.isBlank()) "Add an idea first." else "Script breakdown is a planned AI feature. Connect the writing service to generate scenes." }, colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("Break into scenes") }
+                            if (notice.isNotBlank()) Text(notice, color = Muted, fontSize = 12.sp)
+                        }
+                        FeatureTile("Scene breakdown", "Split a script into scenes and individual shots.")
+                        FeatureTile("Shot list", "Plan framing, action, location and dialogue.")
+                    }
+                    "Storyboard" -> {
+                        PageHeading("Storyboard", "Plan your film one shot at a time.")
+                        FeatureTile("Scene 01 · Establishing shot", "Wide view · Location · Lighting")
+                        FeatureTile("Scene 02 · Main action", "Medium shot · Character action")
+                        FeatureTile("Scene 03 · Closing shot", "Close-up · Final moment")
+                        Button(onClick = { notice = "Storyboard frame editor is planned; generated images will populate each shot." }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("＋  Add storyboard frame") }
+                        if (notice.isNotBlank()) Text(notice, color = Muted, fontSize = 12.sp)
+                    }
+                    "Timeline" -> {
+                        PageHeading("Timeline editor", "Arrange shots, adjust pacing and layer sound.")
+                        FeatureTile("VIDEO TRACK 1", "＋ Add clips · Drag to reorder · Trim edges")
+                        FeatureTile("AUDIO TRACK 1", "＋ Add voiceover, music or sound effects")
+                        FeatureTile("TRANSITIONS", "Cut · Fade · Dissolve")
+                        Button(onClick = { notice = "Timeline editing controls are a prototype; clip processing is not connected yet." }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("Open timeline") }
+                        if (notice.isNotBlank()) Text(notice, color = Muted, fontSize = 12.sp)
+                    }
+                    "Elements" -> {
+                        PageHeading("Elements library", "Reuse characters, objects and locations across shots.")
+                        Panel {
+                            OutlinedTextField(elementName, { elementName = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Element name") }, placeholder = { Text("e.g. Main character") })
+                            ChoiceRow(listOf("Character", "Object", "Location"), style) { style = it }
+                            Button(onClick = { notice = if (elementName.isBlank()) "Name your element first." else "Element draft saved in this preview." }, colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("＋  Add element") }
+                            if (notice.isNotBlank()) Text(notice, color = Muted, fontSize = 12.sp)
+                        }
+                        FeatureTile("@ Elements", "Reference saved characters and places in your prompts.")
+                    }
+                    "Audio" -> {
+                        PageHeading("Audio studio", "Build the sound layer for your video.")
+                        FeatureTile("Voiceover & dialogue", "Add narration or character dialogue.")
+                        FeatureTile("Music", "Choose a soundtrack and set its level.")
+                        FeatureTile("Sound effects", "Layer atmosphere and action sounds.")
+                        FeatureTile("Audio-to-video", "Use an audio reference to guide a performance.")
+                        Text("Audio upload, generation and mixing need audio-service integration.", color = Muted, fontSize = 12.sp)
+                    }
+                    "Retake" -> {
+                        PageHeading("Retake & revisions", "Improve one shot without rebuilding the whole project.")
+                        Panel {
+                            OutlinedTextField(prompt, { prompt = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Describe the change") }, placeholder = { Text("Change the lighting to sunset...") }, minLines = 3)
+                            ChoiceRow(listOf("Lighting", "Camera", "Background", "Action"), camera) { camera = it }
+                            Button(onClick = { notice = "Shot retakes require a generated source clip and connected AI provider." }, colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("Revise selected shot") }
+                            if (notice.isNotBlank()) Text(notice, color = Muted, fontSize = 12.sp)
+                        }
+                    }
+                    "Export" -> {
+                        PageHeading("Export", "Prepare your finished video for sharing.")
+                        FeatureTile("Video export", "MP4 · Choose resolution and aspect ratio.")
+                        FeatureTile("Storyboard export", "Animated storyboard or PDF pitch deck.")
+                        FeatureTile("Social formats", "Landscape, portrait and square versions.")
+                        Button(onClick = { notice = "Export becomes available after video generation and timeline rendering are connected." }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("Export project") }
+                        if (notice.isNotBlank()) Text(notice, color = Muted, fontSize = 12.sp)
                     }
                 }
-                Text("Quality", color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                ModeChip(quality, true) { quality = "Highest available" }
-                Button(
-                    onClick = {
-                        notice = if (prompt.isBlank()) "Add a description to get started."
-                        else "Your settings are ready. Connect a video-generation service to create this clip."
-                    },
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color.White)
-                ) {
-                    Text("✦   Generate video", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text("FlameMC · Creative studio preview", color = Muted, fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+            }
+            NavigationBar(containerColor = Color(0xFF292929), contentColor = MainText) {
+                listOf("Create", "Projects", "Storyboard", "Timeline", "More").forEach { item ->
+                    NavigationBarItem(selected = page == item || (item == "More" && page in listOf("Script", "Elements", "Audio", "Retake", "Export")),
+                        onClick = { page = if (item == "More") "Script" else item }, icon = { Text(when(item) { "Create" -> "✦"; "Projects" -> "▦"; "Storyboard" -> "▤"; "Timeline" -> "▥"; else -> "•••" }) },
+                        label = { Text(item, fontSize = 9.sp) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Accent, selectedTextColor = Accent, indicatorColor = Color(0xFF17483D), unselectedIconColor = Muted, unselectedTextColor = Muted))
                 }
-                if (notice.isNotBlank()) Text(notice, color = TextMuted, fontSize = 12.sp)
             }
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Your creations", color = TextMain, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.weight(1f))
-                Text("See all", color = Accent, fontSize = 12.sp)
-            }
-            Column(
-                modifier = Modifier.fillMaxWidth().background(Surface, RoundedCornerShape(18.dp)).padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Box(Modifier.size(44.dp).background(SurfaceRaised, CircleShape), contentAlignment = Alignment.Center) {
-                    Text("▧", color = TextMuted, fontSize = 21.sp)
-                }
-                Text("No videos yet", color = TextMain, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                Text("Your generated videos will show up here.", color = TextMuted, fontSize = 12.sp)
-            }
-            Text("FlameMC · Made for creative ideas", color = TextMuted, fontSize = 10.sp,
-                modifier = Modifier.align(Alignment.CenterHorizontally))
         }
     }
 }
 
 @Composable
-private fun ModeChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .background(if (selected) Color(0xFF17483D) else SurfaceRaised, RoundedCornerShape(11.dp))
-            .border(1.dp, if (selected) Accent else Color.Transparent, RoundedCornerShape(11.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 13.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(label, color = if (selected) Color(0xFFB8F0DF) else TextMain, fontSize = 11.sp)
+private fun PageHeading(title: String, subtitle: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text(title, color = MainText, fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
+        Text(subtitle, color = Muted, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun Panel(content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().background(Surface, RoundedCornerShape(19.dp)).border(1.dp, Color(0xFF444444), RoundedCornerShape(19.dp)).padding(15.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+}
+
+@Composable
+private fun ChoiceRow(options: List<String>, selected: String, onSelect: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        options.forEach { option ->
+            val active = selected == option
+            Box(Modifier.weight(1f).background(if (active) Color(0xFF17483D) else Raised, RoundedCornerShape(10.dp))
+                .border(1.dp, if (active) Accent else Color.Transparent, RoundedCornerShape(10.dp))
+                .clickable { onSelect(option) }.padding(horizontal = 7.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+                Text(option, color = if (active) Color(0xFFB8F0DF) else MainText, fontSize = 10.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeatureTile(title: String, subtitle: String) {
+    Row(Modifier.fillMaxWidth().background(Surface, RoundedCornerShape(15.dp)).padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(34.dp).background(Raised, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) { Text("✦", color = Accent) }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, color = MainText, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+            Text(subtitle, color = Muted, fontSize = 11.sp)
+        }
+    }
+}
+
+@Composable
+private fun ProjectTile(title: String, subtitle: String) {
+    FeatureTile(title, subtitle)
+}
+
+@Composable
+private fun EmptyPanel(title: String, subtitle: String) {
+    Column(Modifier.fillMaxWidth().background(Surface, RoundedCornerShape(17.dp)).padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Text("▧", color = Muted, fontSize = 28.sp)
+        Text(title, color = MainText, fontWeight = FontWeight.Medium)
+        Text(subtitle, color = Muted, fontSize = 11.sp)
     }
 }
