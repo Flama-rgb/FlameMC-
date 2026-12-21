@@ -42,7 +42,7 @@ object LocalVideoEngine {
         val width = header.int
         val height = header.int
         val fps = header.int
-        require(frameCount > 0 && width > 0 && height > 0 && fps > 0) { "The model returned an invalid video." }
+        require(frameCount > 0 && width > 0 && height > 0 && width % 2 == 0 && height % 2 == 0 && fps > 0) { "The model returned an invalid video." }
         val frameSize = width * height * 4
         require(packed.size >= 16L + frameCount.toLong() * frameSize) { "The model returned incomplete frames." }
         val frames = ArrayList<ByteArray>(frameCount)
@@ -61,14 +61,12 @@ object LocalVideoEngine {
             info.isEncoder && info.supportedTypes.any { it.equals(mime, true) } &&
                 info.getCapabilitiesForType(mime).colorFormats.any {
                     it == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar ||
-                    it == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar ||
-                    it == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible
+                    it == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar
                 }
         } ?: error("This phone does not expose a compatible H.264 encoder.")
         val colorFormat = encoderInfo.getCapabilitiesForType(mime).colorFormats.first {
             it == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar ||
-            it == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar ||
-            it == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible
+            it == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar
         }
         val format = MediaFormat.createVideoFormat(mime, width, height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, colorFormat)
@@ -151,8 +149,7 @@ object LocalVideoEngine {
         var yIndex = 0
         var uIndex = ySize
         var vIndex = ySize + ySize / 4
-        val semiPlanar = colorFormat == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar ||
-            colorFormat == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible
+        val semiPlanar = colorFormat == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar
         for (row in 0 until height) {
             for (col in 0 until width) {
                 val p = (row * width + col) * 4
